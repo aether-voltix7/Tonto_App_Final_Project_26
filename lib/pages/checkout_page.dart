@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart'; // ADDED: Supabase
+import 'package:supabase_flutter/supabase_flutter.dart'; 
 import '../models/data_models.dart';
 import 'address_page.dart';
 
@@ -11,9 +11,8 @@ class CheckoutPage extends StatefulWidget {
 }
 
 class _CheckoutPageState extends State<CheckoutPage> {
-  // --- SUPABASE SETUP ---
   final _supabase = Supabase.instance.client;
-  bool _isProcessing = false; // Tracks if the order is submitting
+  bool _isProcessing = false; 
 
   late List<CartItem> _activeItems;
   String selectedAddress = 'No address selected';
@@ -27,7 +26,32 @@ class _CheckoutPageState extends State<CheckoutPage> {
   void initState() {
     super.initState();
     _activeItems = List.from(widget.checkoutItems);
-    selectedAddress = mockSavedAddresses.isNotEmpty ? mockSavedAddresses[0].addressString : 'No address selected';
+    
+    // --- ADDED: Fetch the user's default address from Supabase when page loads ---
+    _fetchDefaultAddress();
+  }
+
+  // --- NEW: Function to grab the default address ---
+  Future<void> _fetchDefaultAddress() async {
+    try {
+      final user = _supabase.auth.currentUser;
+      if (user == null) return;
+
+      final res = await _supabase
+          .from('user_addresses')
+          .select('address_string')
+          .eq('user_id', user.id)
+          .eq('is_default', true)
+          .maybeSingle(); // Gets the default address if it exists
+
+      if (res != null && mounted) {
+        setState(() {
+          selectedAddress = res['address_string'];
+        });
+      }
+    } catch (e) {
+      debugPrint('Error fetching default address: $e');
+    }
   }
 
   double _getSubtotal() {
@@ -54,8 +78,18 @@ class _CheckoutPageState extends State<CheckoutPage> {
     }
   }
 
-  // --- SUPABASE: PLACE ORDER LOGIC ---
   Future<void> _placeOrder(double grandTotal) async {
+    // --- NEW: Hard block to prevent checkout without an address ---
+    if (selectedAddress == 'No address selected' || selectedAddress.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('⚠️ Please select a shipping address before checking out!'),
+          backgroundColor: Colors.redAccent,
+        )
+      );
+      return; 
+    }
+
     setState(() => _isProcessing = true);
 
     try {
@@ -65,18 +99,15 @@ class _CheckoutPageState extends State<CheckoutPage> {
         return;
       }
 
-      // 1. Create the new Order receipt in the database
       final orderResponse = await _supabase.from('orders').insert({
         'user_id': user.id,
         'total_price': grandTotal,
-        'status': 'Pending' // Starts as pending!
+        'status': 'Pending' 
       }).select('id').single();
 
       final orderId = orderResponse['id'];
 
-      // 2. Loop through the items and save them to the order
       for (var item in _activeItems) {
-        // Quick lookup to match the product name to its actual Database ID
         final productResp = await _supabase.from('products').select('id').eq('name', item.name).limit(1).maybeSingle();
         final productId = productResp != null ? productResp['id'] : null;
 
@@ -84,22 +115,18 @@ class _CheckoutPageState extends State<CheckoutPage> {
           'order_id': orderId,
           'product_id': productId,
           'quantity': item.quantity,
-          'price': item.price, // Locks in the price they bought it at
+          'price': item.price, 
         });
 
-        // 3. Clean up the cart! If it came from the Cart Page, delete it from their cart.
-        // (We check if the ID is small because Buy Now items use a massive fake timestamp ID)
         if (item.id < 1000000000) {
           await _supabase.from('cart_items').delete().eq('id', item.id);
         }
       }
 
-      // 4. Success! Redirect to the main app
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Order Placed Successfully! 🎉')),
         );
-        // This pops all the way back to your Home / MainScreen
         Navigator.popUntil(context, (route) => route.isFirst); 
       }
     } catch (e) {
@@ -171,7 +198,17 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         children: [
                           const Text('Shipping Address:', style: TextStyle(color: Colors.white70, fontSize: 12)),
                           const SizedBox(height: 4),
-                          Text(selectedAddress, style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold), maxLines: 2, overflow: TextOverflow.ellipsis),
+                          // --- UPDATED: Turns RED if no address is selected ---
+                          Text(
+                            selectedAddress, 
+                            style: TextStyle(
+                              color: selectedAddress == 'No address selected' ? Colors.redAccent : Colors.white, 
+                              fontSize: 16, 
+                              fontWeight: FontWeight.bold
+                            ), 
+                            maxLines: 2, 
+                            overflow: TextOverflow.ellipsis
+                          ),
                         ],
                       ),
                     ),
@@ -216,7 +253,6 @@ class _CheckoutPageState extends State<CheckoutPage> {
                         children: [
                           const Icon(Icons.menu, color: Color(0xFF2D3238)), 
                           const SizedBox(width: 12),
-                          // UPDATED IMAGE RENDERING
                           Container(
                             width: 60, height: 60, 
                             decoration: BoxDecoration(border: Border.all(color: const Color(0xFF383E46), width: 2), borderRadius: BorderRadius.circular(8)), 
@@ -349,7 +385,7 @@ class _CheckoutPageState extends State<CheckoutPage> {
             ),
             const SizedBox(height: 24),
 
-            // 6. UPDATED: Place Order Button with Loading State
+            // 6. Place Order Button
             ElevatedButton(
               onPressed: _isProcessing ? null : () => _placeOrder(grandTotal),
               style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF383E46), foregroundColor: Colors.white, padding: const EdgeInsets.symmetric(vertical: 16), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)), elevation: 4),

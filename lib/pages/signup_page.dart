@@ -16,16 +16,53 @@ class _SignUpPageState extends State<SignUpPage> {
   final _dobController = TextEditingController();
   final _phoneController = TextEditingController();
   final _emailController = TextEditingController();
-  final _passwordController = TextEditingController(); // Added this!
+  final _passwordController = TextEditingController(); 
   
   bool _isLoading = false;
   final _supabase = Supabase.instance.client;
+
+  // --- ADDED: Date Picker Function ---
+  Future<void> _selectDate(BuildContext context) async {
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      // Default the calendar to 18 years ago
+      initialDate: DateTime.now().subtract(const Duration(days: 365 * 18)), 
+      firstDate: DateTime(1900), // Earliest possible birth year
+      lastDate: DateTime.now(),  // Latest possible birth year
+      builder: (context, child) {
+        // Styling the calendar to match your app's dark theme
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.light(
+              primary: Color(0xFF383E46), 
+              onPrimary: Colors.white, 
+              onSurface: Colors.black, 
+            ),
+            textButtonTheme: TextButtonThemeData(
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFF383E46), 
+              ),
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+
+    if (picked != null) {
+      setState(() {
+        // Format the date into MM/DD/YYYY and put it in the text box
+        String formattedMonth = picked.month.toString().padLeft(2, '0');
+        String formattedDay = picked.day.toString().padLeft(2, '0');
+        _dobController.text = "$formattedMonth/$formattedDay/${picked.year}";
+      });
+    }
+  }
 
   // The Sign-Up Function
   Future<void> _signUp() async {
     setState(() => _isLoading = true);
     
-    // Combine first and last name to send to our Supabase trigger
     final fullName = '${_firstNameController.text.trim()} ${_lastNameController.text.trim()}';
 
     try {
@@ -33,13 +70,11 @@ class _SignUpPageState extends State<SignUpPage> {
         email: _emailController.text.trim(),
         password: _passwordController.text.trim(),
         data: {
-          'full_name': fullName, // This feeds the SQL trigger!
+          'full_name': fullName, 
         },
       );
       
-      // Because we turned off Email Confirmation, signing up logs them in instantly!
       if (mounted) {
-        // Go straight to Home Page and clear history
         Navigator.pushAndRemoveUntil(
           context,
           MaterialPageRoute(builder: (context) => const MainScreen()),
@@ -67,14 +102,16 @@ class _SignUpPageState extends State<SignUpPage> {
     super.dispose();
   }
 
-  // A helper widget to build those clean input fields from your design
-  Widget _buildCustomTextField(String hint, TextEditingController controller, {bool isPassword = false, TextInputType type = TextInputType.text}) {
+  // --- UPDATED: Added readOnly and onTap properties ---
+  Widget _buildCustomTextField(String hint, TextEditingController controller, {bool isPassword = false, TextInputType type = TextInputType.text, bool readOnly = false, VoidCallback? onTap}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12.0),
       child: TextField(
         controller: controller,
         obscureText: isPassword,
         keyboardType: type,
+        readOnly: readOnly, // Prevents keyboard from popping up if true
+        onTap: onTap,       // Triggers a function when clicked
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: const TextStyle(color: Colors.grey),
@@ -105,7 +142,7 @@ class _SignUpPageState extends State<SignUpPage> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: const Color(0xFFE0E0E0), // Soft gray from your design
+                color: const Color(0xFFE0E0E0), 
                 borderRadius: BorderRadius.circular(12),
                 boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2))],
               ),
@@ -117,7 +154,14 @@ class _SignUpPageState extends State<SignUpPage> {
                   _buildCustomTextField('First Name', _firstNameController),
                   _buildCustomTextField('Last Name', _lastNameController),
                   _buildCustomTextField('Home Address', _addressController),
-                  _buildCustomTextField('Date of Birth (MM/DD/YYYY)', _dobController),
+                  
+                  // --- UPDATED: Date of Birth Field ---
+                  _buildCustomTextField(
+                    'Date of Birth (MM/DD/YYYY)', 
+                    _dobController,
+                    readOnly: true, // Stops the keyboard from appearing
+                    onTap: () => _selectDate(context), // Opens the calendar
+                  ),
                 ],
               ),
             ),
@@ -138,7 +182,7 @@ class _SignUpPageState extends State<SignUpPage> {
                   const SizedBox(height: 12),
                   _buildCustomTextField('Phone Number', _phoneController, type: TextInputType.phone),
                   _buildCustomTextField('Email Address', _emailController, type: TextInputType.emailAddress),
-                  _buildCustomTextField('Password', _passwordController, isPassword: true), // The required password field!
+                  _buildCustomTextField('Password', _passwordController, isPassword: true), 
                 ],
               ),
             ),

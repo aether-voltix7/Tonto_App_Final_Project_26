@@ -102,14 +102,25 @@ class _FavoritesPageState extends State<FavoritesPage> {
         ],
       ),
       body: _isLoading 
-          ? const Center(child: CircularProgressIndicator(color: darkThemeColor))
-          : _favoriteItems.isEmpty
-              ? const Center(child: Text('No favorites yet! ❤️', style: TextStyle(color: Colors.grey, fontSize: 16)))
-              : SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
-                  child: Column(
-                    children: [
-                      GridView.builder(
+        ? const Center(child: CircularProgressIndicator(color: darkThemeColor))
+          : RefreshIndicator(
+              onRefresh: _fetchFavorites,
+              color: darkThemeColor,
+              child: _favoriteItems.isEmpty
+                  // If empty, we still need a scrollable list to trigger the pull-to-refresh!
+                  ? ListView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      children: [
+                        SizedBox(height: MediaQuery.of(context).size.height * 0.3),
+                        const Center(child: Text('No favorites yet! ❤️', style: TextStyle(color: Colors.grey, fontSize: 16))),
+                      ],
+                    )
+                  : SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(), // Force scrolling
+                      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 16.0),
+                      child: Column(
+                        children: [
+                          GridView.builder(
                         physics: const NeverScrollableScrollPhysics(),
                         shrinkWrap: true,
                         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -138,6 +149,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
                     ],
                   ),
                 ),
+    )
     );
   }
 }

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart'; // ADDED: Supabase
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/data_models.dart';
 import 'checkout_page.dart';
 
@@ -11,10 +11,6 @@ class CartPage extends StatefulWidget {
 }
 
 class _CartPageState extends State<CartPage> {
-  Color darkCardColor = const Color(0xFF383E46);
-  Color lightGray = const Color(0xFFD9D9D9);
-
-  // ADDED: Supabase State
   final _supabase = Supabase.instance.client;
   List<Map<String, dynamic>> _cartItems = [];
   bool _isLoading = true;
@@ -25,7 +21,7 @@ class _CartPageState extends State<CartPage> {
     _fetchCartItems();
   }
 
-  // ADDED: Fetch from Database
+  // --- FETCH FROM DB ---
   Future<void> _fetchCartItems() async {
     final user = _supabase.auth.currentUser;
     if (user == null) {
@@ -41,9 +37,8 @@ class _CartPageState extends State<CartPage> {
           
       if (mounted) {
         setState(() {
-          // Convert database response to local state and add "isChecked" property for UI
           _cartItems = List<Map<String, dynamic>>.from(response).map((item) {
-            item['isChecked'] = true; // Default to checked
+            item['isChecked'] = true; 
             return item;
           }).toList();
           _isLoading = false;
@@ -55,23 +50,20 @@ class _CartPageState extends State<CartPage> {
     }
   }
 
-  // ADDED: Update Quantity in Database
+  // --- UPDATE QTY ---
   Future<void> _updateQuantity(int cartItemId, int index, int newQty) async {
     if (newQty < 1) return;
-    
-    // Optimistic UI update (makes app feel fast)
     setState(() { _cartItems[index]['quantity'] = newQty; });
 
     try {
       await _supabase.from('cart_items').update({'quantity': newQty}).eq('id', cartItemId);
     } catch (e) {
       debugPrint('Failed to update qty: $e');
-      // If it fails, revert the UI
       _fetchCartItems(); 
     }
   }
 
-  // ADDED: Delete from Database
+  // --- DELETE ITEM ---
   Future<void> _deleteItem(int cartItemId) async {
     try {
       await _supabase.from('cart_items').delete().eq('id', cartItemId);
@@ -80,6 +72,7 @@ class _CartPageState extends State<CartPage> {
     }
   }
 
+  // --- CALCULATE TOTAL ---
   double _calculateTotal() {
     double total = 0.0;
     for (var item in _cartItems) {
@@ -94,11 +87,13 @@ class _CartPageState extends State<CartPage> {
 
   @override
   Widget build(BuildContext context) {
+    const darkThemeColor = Color(0xFF2D3238);
+
     return Scaffold(
       backgroundColor: const Color(0xFFF5F5F5),
       appBar: AppBar(
         title: const Text('Your Shopping Cart'), 
-        backgroundColor: const Color(0xFF2D3238), 
+        backgroundColor: darkThemeColor, 
         foregroundColor: Colors.white, 
         actions: [
           Padding(
@@ -108,67 +103,82 @@ class _CartPageState extends State<CartPage> {
         ],
       ),
       body: _isLoading 
-          ? const Center(child: CircularProgressIndicator())
-          : _cartItems.isEmpty
-              ? const Center(child: Text('Your cart is empty! 🛒', style: TextStyle(color: Colors.grey, fontSize: 16)))
-              : Column(
-                  children: [
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 0), 
-                        child: ListView.builder(
-                          itemCount: _cartItems.length, 
-                          itemBuilder: (context, index) {
-                            final item = _cartItems[index]; 
-                            final product = item['products'];
+          ? const Center(child: CircularProgressIndicator(color: darkThemeColor))
+          : Column(
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 0), 
+                    // --- REFRESH INDICATOR ---
+                    child: RefreshIndicator(
+                      onRefresh: _fetchCartItems,
+                      color: darkThemeColor,
+                      child: _cartItems.isEmpty
+                          ? ListView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              children: [
+                                SizedBox(height: MediaQuery.of(context).size.height * 0.3),
+                                const Center(child: Text('Your cart is empty! 🛒', style: TextStyle(color: Colors.grey, fontSize: 16))),
+                              ],
+                            )
+                          : ListView.builder(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              itemCount: _cartItems.length, 
+                              itemBuilder: (context, index) {
+                                final item = _cartItems[index]; 
+                                final product = item['products'] ?? {};
 
-                            return Padding(
-                              padding: const EdgeInsets.only(bottom: 12.0),
-                              child: Dismissible(
-                                key: ValueKey(item['id']), 
-                                direction: DismissDirection.horizontal, 
-                                background: Container(
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF383E46), 
-                                    borderRadius: BorderRadius.circular(12),
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 12.0),
+                                  child: Dismissible(
+                                    key: ValueKey(item['id']), 
+                                    direction: DismissDirection.horizontal, 
+                                    background: Container(
+                                      decoration: BoxDecoration(color: darkThemeColor, borderRadius: BorderRadius.circular(12)),
+                                      alignment: Alignment.centerLeft, 
+                                      padding: const EdgeInsets.only(left: 20.0), 
+                                      child: const Icon(Icons.delete_forever, color: Colors.white, size: 36), 
+                                    ),
+                                    secondaryBackground: Container(
+                                      decoration: BoxDecoration(color: darkThemeColor, borderRadius: BorderRadius.circular(12)),
+                                      alignment: Alignment.centerRight, 
+                                      padding: const EdgeInsets.only(right: 20.0), 
+                                      child: const Icon(Icons.delete_forever, color: Colors.white, size: 36), 
+                                    ),
+                                    onDismissed: (direction) {
+                                      _deleteItem(item['id']);
+                                      setState(() { _cartItems.removeAt(index); });
+                                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${product['name'] ?? 'Item'} removed'), duration: const Duration(seconds: 2)));
+                                    },
+                                    child: _buildCartItemCard(item, index),
                                   ),
-                                  alignment: Alignment.centerLeft, 
-                                  padding: const EdgeInsets.only(left: 20.0), 
-                                  child: const Icon(Icons.delete_forever, color: Colors.white, size: 36), 
-                                ),
-                                secondaryBackground: Container(
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFF383E46), 
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  alignment: Alignment.centerRight, 
-                                  padding: const EdgeInsets.only(right: 20.0), 
-                                  child: const Icon(Icons.delete_forever, color: Colors.white, size: 36), 
-                                ),
-                                onDismissed: (direction) {
-                                  // Trigger Database Delete
-                                  _deleteItem(item['id']);
-                                  setState(() { _cartItems.removeAt(index); });
-                                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('${product['name']} removed'), duration: const Duration(seconds: 2)));
-                                },
-                                child: _buildCartItemCard(item, index),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
+                                );
+                              },
+                            ),
                     ),
-                    _buildBottomSummaryBar(),
-                  ],
+                  ),
                 ),
+                _buildBottomSummaryBar(),
+              ],
+            ),
     );
   }
 
-  // UPDATED: Now accepts a Map from the Database
+  // --- ITEM CARD WIDGET ---
   Widget _buildCartItemCard(Map<String, dynamic> item, int index) {
-    final product = item['products'];
-    final price = double.tryParse(product['price'].toString()) ?? 0.0;
-    final image = product['image'] ?? '';
+    final product = item['products'] ?? {};
+    final price = double.tryParse(product['price']?.toString() ?? '0') ?? 0.0;
+    
+    // Safety check for image
+    final imageUrl = product['image_url'] ?? product['image'] ?? product['imageUrl'] ?? product['imagePath'] ?? '';
+    final colorIndex = item['color_index'] as int?;
+
+    final List<Color> circleColors = [
+      const Color(0xFF2D3238), 
+      const Color(0xFFD5D5D5), 
+      const Color(0xFF383E46), 
+      const Color(0xFF1A1D21)
+    ];
 
     return Container(
       padding: const EdgeInsets.all(12.0), 
@@ -180,19 +190,25 @@ class _CartPageState extends State<CartPage> {
       child: Row(
         children: [
           Checkbox(
-            value: item['isChecked'], 
+            value: item['isChecked'] ?? true, 
             onChanged: (bool? newValue) { setState(() { item['isChecked'] = newValue ?? true; }); },
             activeColor: const Color(0xFF2D3238), checkColor: Colors.white, side: const BorderSide(color: Color(0xFF2D3238)), 
           ),
           const Icon(Icons.reorder, color: Color(0xFF2D3238), size: 24),
           const SizedBox(width: 8), 
           
-          // Show Image
           Container(
             width: 70, height: 70, 
             decoration: BoxDecoration(color: const Color(0xFF383E46), borderRadius: BorderRadius.circular(8)),
-            child: image.isNotEmpty
-                ? ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.network(image, fit: BoxFit.cover))
+            child: imageUrl.isNotEmpty
+                ? ClipRRect(
+                    borderRadius: BorderRadius.circular(8), 
+                    child: Image.network(
+                      imageUrl, 
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) => const Center(child: Icon(Icons.image_not_supported, size: 30, color: Colors.grey)),
+                    ),
+                  )
                 : const Center(child: Icon(Icons.image, size: 36, color: Colors.white)),
           ),
           const SizedBox(width: 12), 
@@ -201,10 +217,16 @@ class _CartPageState extends State<CartPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start, 
               children: [
-                Text(product['name'], style: const TextStyle(color: Color(0xFF2D3238), fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
-                // Added a tiny row to show the size they picked!
+                Text(product['name'] ?? 'Unknown', style: const TextStyle(color: Color(0xFF2D3238), fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
                 if (item['size'] != null)
                   Text('Size: ${item['size']}', style: const TextStyle(color: Colors.grey, fontSize: 11)),
+                if (colorIndex != null && colorIndex < circleColors.length)
+                  Row(
+                    children: [
+                      const Text('Color: ', style: TextStyle(color: Colors.grey, fontSize: 11)),
+                      Container(width: 10, height: 10, decoration: BoxDecoration(color: circleColors[colorIndex], shape: BoxShape.circle))
+                    ]
+                  ),
                 const SizedBox(height: 8), 
                 Text('P ${price.toStringAsFixed(2)}', style: const TextStyle(color: Color(0xFF2D3238), fontSize: 14, fontWeight: FontWeight.bold)),
               ],
@@ -215,8 +237,7 @@ class _CartPageState extends State<CartPage> {
               Row(
                 children: [
                   GestureDetector(
-                    // Update Database QTY (-)
-                    onTap: () => _updateQuantity(item['id'], index, item['quantity'] - 1),
+                    onTap: () => _updateQuantity(item['id'], index, (item['quantity'] ?? 1) - 1),
                     child: const Padding(padding: EdgeInsets.all(4.0), child: Icon(Icons.remove, color: Color(0xFF2D3238), size: 18)),
                   ),
                   Padding(
@@ -224,12 +245,11 @@ class _CartPageState extends State<CartPage> {
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), 
                       decoration: BoxDecoration(color: const Color(0xFF383E46), borderRadius: BorderRadius.circular(4)),
-                      child: Text('${item['quantity']}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
+                      child: Text('${item['quantity'] ?? 1}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
                     ),
                   ),
                   GestureDetector(
-                    // Update Database QTY (+)
-                    onTap: () => _updateQuantity(item['id'], index, item['quantity'] + 1),
+                    onTap: () => _updateQuantity(item['id'], index, (item['quantity'] ?? 1) + 1),
                     child: const Padding(padding: EdgeInsets.all(4.0), child: Icon(Icons.add, color: Color(0xFF2D3238), size: 18)),
                   ),
                 ],
@@ -242,6 +262,7 @@ class _CartPageState extends State<CartPage> {
     );
   }
 
+  // --- BOTTOM CHECKOUT BAR ---
   Widget _buildBottomSummaryBar() {
     return Container(
       padding: const EdgeInsets.all(20.0), 
@@ -262,15 +283,14 @@ class _CartPageState extends State<CartPage> {
           ),
           ElevatedButton(
             onPressed: () {
-              // Convert database Maps into your CartItem objects to pass to CheckoutPage
               final itemsToCheckout = _cartItems.where((item) => item['isChecked'] == true).map((item) {
-                final product = item['products'];
+                final product = item['products'] ?? {};
                 return CartItem(
                   id: item['id'],
-                  name: product['name'],
-                  imagePath: product['image'] ?? '',
-                  price: double.tryParse(product['price'].toString()) ?? 0.0,
-                  quantity: item['quantity'],
+                  name: product['name'] ?? 'Unknown',
+                  imagePath: product['image_url'] ?? product['image'] ?? product['imageUrl'] ?? product['imagePath'] ?? '',
+                  price: double.tryParse(product['price']?.toString() ?? '0') ?? 0.0,
+                  quantity: item['quantity'] ?? 1,
                 );
               }).toList();
 

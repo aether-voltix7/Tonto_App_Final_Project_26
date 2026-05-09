@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:supabase_flutter/supabase_flutter.dart'; // ADDED: Supabase import
+import 'package:supabase_flutter/supabase_flutter.dart'; 
 
 import 'settings_page.dart';
 import 'checkout_page.dart';
 
-// UPDATED: Data model now uses the exact "image" variable as requested
 class OrderItem {
   final int id;
   final String name;
-  final String image; // Changed to exactly "image"
+  final String image; 
   final double price;
   final int quantity;
   final String status;
@@ -23,7 +22,6 @@ class OrderItem {
   });
 }
 
-// Profile Page Widget with State to handle tab switching & database fetching
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
 
@@ -32,19 +30,15 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  // --- SUPABASE STATE ---
   final _supabase = Supabase.instance.client;
   List<OrderItem> _allOrderItems = [];
   String _userName = 'Loading...';
   bool _isLoading = true;
 
-  // State to track the currently selected tab index
   int _selectedTabIndex = 0;
 
-  // The tabs as a simple list of strings
   final List<String> _tabs = ['Pending', 'Shipping', 'Deliver', 'Completed'];
 
-  // Reuse card styling for grey containers
   final cardDecoration = BoxDecoration(
     color: const Color(0xFFD5D5D5),
     borderRadius: BorderRadius.circular(12),
@@ -64,7 +58,7 @@ class _ProfilePageState extends State<ProfilePage> {
     _fetchProfileAndOrders();
   }
 
-  // --- SUPABASE FETCH FUNCTION ---
+  // --- SUPABASE FETCH FUNCTION (Used for initial load AND pull-to-refresh) ---
   Future<void> _fetchProfileAndOrders() async {
     final user = _supabase.auth.currentUser;
     if (user == null) {
@@ -73,10 +67,8 @@ class _ProfilePageState extends State<ProfilePage> {
     }
 
     try {
-      // 1. Fetch Profile Name
       final profileResponse = await _supabase.from('profiles').select('full_name').eq('id', user.id).single();
 
-      // 2. Fetch Orders -> Order Items -> Linked Products
       final ordersResponse = await _supabase
           .from('orders')
           .select('*, order_items(*, products(*))')
@@ -85,20 +77,18 @@ class _ProfilePageState extends State<ProfilePage> {
 
       List<OrderItem> loadedItems = [];
 
-      // 3. Flatten the database response into your custom OrderItem list
       for (var order in ordersResponse) {
-        final status = order['status']; // e.g., 'Pending', 'Delivered'
+        final status = order['status']; 
         final items = order['order_items'] as List<dynamic>? ?? [];
 
         for (var item in items) {
           final product = item['products'] ?? {};
-          // Check all possible DB column names, but assign it to your specific "image" variable
           final dbImageUrl = product['image_url'] ?? product['image'] ?? product['imageUrl'] ?? '';
 
           loadedItems.add(OrderItem(
             id: item['id'],
             name: product['name'] ?? 'Unknown Item',
-            image: dbImageUrl, // Uses exact "image" property
+            image: dbImageUrl, 
             price: double.tryParse(item['price'].toString()) ?? 0.0,
             quantity: item['quantity'] ?? 1,
             status: 'Status: $status',
@@ -123,7 +113,6 @@ class _ProfilePageState extends State<ProfilePage> {
   Widget build(BuildContext context) {
     const darkThemeColor = Color(0xFF2D3238);
 
-    // Dynamic data filtering based on selected tab
     List<OrderItem> currentOrders = [];
     if (!_isLoading) {
       switch (_selectedTabIndex) {
@@ -134,7 +123,6 @@ class _ProfilePageState extends State<ProfilePage> {
           currentOrders = _allOrderItems.where((item) => item.status.contains('Shipping')).toList();
           break;
         case 2:
-          // Checks for "Deliver" (handles DB status "Delivered")
           currentOrders = _allOrderItems.where((item) => item.status.contains('Deliver')).toList();
           break;
         case 3:
@@ -173,131 +161,130 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
       body: _isLoading 
           ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              child: Column(
-                children: [
-                  const SizedBox(height: 16),
-                  
-                 // 1. User Header Section
-                  Padding(
-                    padding: const EdgeInsets.all(16.0),
-                    child: Row(
-                      children: [
-                        const CircleAvatar(
-                          radius: 50,
-                          backgroundColor: Color(0xFFD5D5D5),
-                          child: Icon(Icons.person, size: 60, color: darkThemeColor),
-                        ),
-                        const SizedBox(width: 16),
-                        
-                        // UPDATED: Now uses the real fetched Username
-                        Expanded(
-                          child: Text(
-                            _userName,
-                            style: const TextStyle(color: darkThemeColor, fontSize: 18, fontWeight: FontWeight.bold),
+          // --- ADDED: RefreshIndicator wrapping the scroll view ---
+          : RefreshIndicator(
+              onRefresh: _fetchProfileAndOrders,
+              color: darkThemeColor,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(), // --- ADDED: Forces scrollability for refresh ---
+                child: Column(
+                  children: [
+                    const SizedBox(height: 16),
+                    
+                    Padding(
+                      padding: const EdgeInsets.all(16.0),
+                      child: Row(
+                        children: [
+                          const CircleAvatar(
+                            radius: 50,
+                            backgroundColor: Color(0xFFD5D5D5),
+                            child: Icon(Icons.person, size: 60, color: darkThemeColor),
                           ),
-                        ),
-                        
-                        IconButton(
-                          icon: Image.asset(
-                            'assets/icons/voucher.png', 
-                            width: 60, 
-                            height: 60,
-                            fit: BoxFit.contain,
-                            errorBuilder: (context, error, stackTrace) => const Icon(Icons.local_offer, color: darkThemeColor, size: 28),
-                          ),
-                          onPressed: () {
-                            Navigator.push(context, MaterialPageRoute(builder: (context) => const VoucherPage()));
-                            // Assumes you have a VoucherPage setup
-                            // Navigator.push(context, MaterialPageRoute(builder: (context) => const VoucherPage()));
-                          },
-                        ),
-                      ],
-                    ),
-                  ),
-                  
-                  // 2. Tab Selection Section
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                    child: Column(
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceAround,
-                          children: List.generate(_tabs.length, (index) {
-                            final tabName = _tabs[index];
-                            final isSelected = _selectedTabIndex == index;
-                            
-                            return GestureDetector(
-                              onTap: () {
-                                setState(() {
-                                  _selectedTabIndex = index;
-                                });
-                              },
-                              child: Column(
-                                children: [
-                                  Text(
-                                    tabName,
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: darkThemeColor,
-                                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Container(
-                                    height: 2,
-                                    width: 60, 
-                                    color: isSelected ? darkThemeColor : Colors.transparent,
-                                  ),
-                                ],
-                              ),
-                            );
-                          }).toList(),
-                        ),
-                        const SizedBox(height: 8),
-                        const Divider(color: darkThemeColor, thickness: 1),
-                      ],
-                    ),
-                  ),
-                  
-                  // 3. Conditional Content Section
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
-                    child: currentOrders.isEmpty
-                        ? const Center(
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(vertical: 40.0),
-                              child: Text(
-                                'No orders in this state.',
-                                style: TextStyle(color: darkThemeColor, fontSize: 16),
-                              ),
+                          const SizedBox(width: 16),
+                          
+                          Expanded(
+                            child: Text(
+                              _userName,
+                              style: const TextStyle(color: darkThemeColor, fontSize: 18, fontWeight: FontWeight.bold),
                             ),
-                          )
-                        : ListView.builder(
-                            shrinkWrap: true, 
-                            physics: const NeverScrollableScrollPhysics(),
-                            itemCount: currentOrders.length,
-                            itemBuilder: (context, index) {
-                              return Padding(
-                                padding: const EdgeInsets.only(bottom: 12.0),
-                                child: ProfileItemCard(
-                                  orderItem: currentOrders[index],
-                                  isCompletedTab: _selectedTabIndex == 3, 
-                                  cardDecoration: cardDecoration, 
-                                ),
-                              );
+                          ),
+                          
+                          IconButton(
+                            icon: Image.asset(
+                              'assets/icons/voucher.png', 
+                              width: 60, 
+                              height: 60,
+                              fit: BoxFit.contain,
+                              errorBuilder: (context, error, stackTrace) => const Icon(Icons.local_offer, color: darkThemeColor, size: 28),
+                            ),
+                            onPressed: () {
+                              Navigator.push(context, MaterialPageRoute(builder: (context) => const VoucherPage()));
                             },
                           ),
-                  ),
-                  const SizedBox(height: 20),
-                ],
+                        ],
+                      ),
+                    ),
+                    
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                      child: Column(
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceAround,
+                            children: List.generate(_tabs.length, (index) {
+                              final tabName = _tabs[index];
+                              final isSelected = _selectedTabIndex == index;
+                              
+                              return GestureDetector(
+                                onTap: () {
+                                  setState(() {
+                                    _selectedTabIndex = index;
+                                  });
+                                },
+                                child: Column(
+                                  children: [
+                                    Text(
+                                      tabName,
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        color: darkThemeColor,
+                                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Container(
+                                      height: 2,
+                                      width: 60, 
+                                      color: isSelected ? darkThemeColor : Colors.transparent,
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                          const SizedBox(height: 8),
+                          const Divider(color: darkThemeColor, thickness: 1),
+                        ],
+                      ),
+                    ),
+                    
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                      child: currentOrders.isEmpty
+                          ? const Center(
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(vertical: 80.0), // Increased padding to make empty state look better
+                                child: Text(
+                                  'No orders in this state.',
+                                  style: TextStyle(color: darkThemeColor, fontSize: 16),
+                                ),
+                              ),
+                            )
+                          : ListView.builder(
+                              shrinkWrap: true, 
+                              physics: const NeverScrollableScrollPhysics(), // Main SingleChildScrollView handles the scrolling
+                              itemCount: currentOrders.length,
+                              itemBuilder: (context, index) {
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 12.0),
+                                  child: ProfileItemCard(
+                                    orderItem: currentOrders[index],
+                                    isCompletedTab: _selectedTabIndex == 3, 
+                                    cardDecoration: cardDecoration, 
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                    const SizedBox(height: 100), // Added bottom spacing so content isn't hidden behind nav bar
+                  ],
+                ),
               ),
             ),
     );
   }
 }
 
-// Reusable card component for an individual order item
 class ProfileItemCard extends StatelessWidget {
   final OrderItem orderItem;
   final bool isCompletedTab;
@@ -319,7 +306,6 @@ class ProfileItemCard extends StatelessWidget {
       decoration: cardDecoration, 
       child: Row(
         children: [
-          // UPDATED: Now displays the real image instead of a grey placeholder!
           Container(
             width: 70,
             height: 70,

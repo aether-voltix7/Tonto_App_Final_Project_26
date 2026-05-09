@@ -316,9 +316,16 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
             ),
 
             // --- 3. Color Variants ---
-            Row(
+           Row(
               children: List.generate(4, (index) {
                 bool isSelected = _selectedColorIndex == index;
+                Color currentColor = _circleColors[index]; // 1. Grab the current color
+                
+                // 2. Check how bright the color is to decide the border color!
+                Color borderColor = currentColor.computeLuminance() > 0.5 
+                    ? Colors.black87 // Use dark border for light colors
+                    : Colors.white;  // Use light border for dark colors
+
                 return GestureDetector(
                   onTap: () { setState(() { _selectedColorIndex = index; }); },
                   child: Padding(
@@ -327,9 +334,15 @@ class _ProductDetailPageState extends State<ProductDetailPage> {
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: _circleColors[index],
+                        color: currentColor,
                         shape: BoxShape.circle,
-                        border: isSelected ? Border.all(color: Colors.black45, width: 3) : null,
+                        // 3. Apply our smart border color
+                        border: isSelected ? Border.all(color: borderColor, width: 5) : null,
+                        
+                        // Optional: Add a tiny shadow so white circles don't blend into the grey background
+                        boxShadow: [
+                           BoxShadow(color: Colors.black.withOpacity(1), blurRadius: 4, offset: const Offset(0, 2))
+                        ],
                       ),
                     ),
                   ),
